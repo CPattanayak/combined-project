@@ -1,0 +1,122 @@
+# MinIO running INSIDE the cluster — a self-hosted, S3-compatible object
+# store acting as the CDN for this deployment option. This is the
+# Kubernetes equivalent of docker-compose.cdn.yml's "minio" +
+# "minio-setup" services — same MinIO, same bucket, same CORS policy,
+# just orchestrated by Kubernetes instead of Docker Compose.
+#
+# WHEN TO USE THIS instead of Cloudflare Pages (docs/CLOUDFLARE_DEPLOYMENT.md):
+#   - You want everything on ONE platform (Kubernetes only), no external
+#     SaaS dependency for frontend hosting
+#   - You're already running Kubernetes anyway and want to keep the CDN
+#     piece under your own infrastructure/compliance boundary
+#   - You're fine trading away Cloudflare's global edge network (300+
+#     locations) for a single-region, self-hosted object store instead
+#     — see docs/K8S_MINIO_CDN.md's cost/tradeoff section for the full
+#     comparison before choosing this over Cloudflare Pages.
+
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: minio
+  namespace: microapp-qa
+spec:
+  serviceName: minio
+  replicas: 1
+  selector:
+    matchLabels:
+      app: minio
+  template:
+    metadata:
+      labels:
+        app: minio
+    spec:
+      containers:
+        - name: minio
+          image: minio/minio:latest
+          args: ["server", "/data", "--console-address", ":9001"]
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef: { name: minio-credentials, key: rootUser }
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: minio-credentials, key: rootPassword }
+          ports:
+            - containerPort: 9000   # S3 API — this is what browsers/webpack fetch from
+            - containerPort: 9001   # MinIO's own bucket-browser web console
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          resources:
+            requests: { cpu: "200m", memory: "256Mi" }
+            limits: { cpu: "500m", memory: "512Mi" }
+          readinessProbe:
+            httpGet: { path: /minio/health/live, port: 9000 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources: { requests: { storage: 10Gi } }
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: minio-credentials
+  namespace: microapp-qa
+type: Opaque
+stringData:
+  # TEMPLATE — replace before applying, same as k8s/01-secrets.yaml.
+  rootUser: "minioadmin"
+  rootPassword: "change-me-strong-password"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio
+  namespace: microapp-qa
+spec:
+  selector:
+    app: minio
+  ports:
+    - name: api
+      port: 9000
+      targetPort: 9000
+    - name: console
+      port: 9001
+      targetPort: 9001
+---
+# Same job as docker-compose.cdn.yml's "minio-setup" service — creates
+# the bucket, makes it public-read, and applies the CORS policy. Runs
+# ONCE to completion (Job, not Deployment) whenever you first set this
+# up, or after wiping the PersistentVolumeClaim for a clean reset.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: minio-bucket-setup
+  namespace: microapp-qa
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: mc
+          image: minio/mc:latest
+          command:
+            - /bin/sh
+            - -c
+            - |
+              mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" &&
+              mc mb --ignore-existing local/frontend-cdn &&
+              mc anonymous set download local/frontend-cdn &&
+              mc admin config set local api cors_allow_origin='*' &&
+              echo "MinIO bucket frontend-cdn ready."
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef: { name: minio-credentials, key: rootUser }
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: minio-credentials, key: rootPassword }

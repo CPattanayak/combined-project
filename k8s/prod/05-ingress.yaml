@@ -1,0 +1,60 @@
+# PROD Ingress — backend APIs + Keycloak ONLY. Deliberately no
+# cdn.myapp.com/MinIO route here (unlike k8s/qa/05-ingress.yaml) —
+# production frontends are served entirely from Cloudflare Pages
+# (docs/CLOUDFLARE_DEPLOYMENT.md), so this cluster never needs to serve
+# any frontend static files at all.
+#
+# What THIS Ingress routes:
+#   https://api.myapp.com/api/users     -> user-service
+#   https://api.myapp.com/api/products  -> product-service
+#   https://api.myapp.com/api/orders    -> order-service
+#   https://auth.myapp.com/             -> keycloak
+#
+# COST NOTE: prod uses Cloudflare Tunnel (k8s/prod/06-cloudflared.yaml)
+# instead of a standard LoadBalancer-backed Ingress — see
+# docs/CLOUDFLARE_TUNNEL.md. If you're not using Tunnel, point your DNS
+# at the Ingress controller's LoadBalancer IP instead.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: microapp-prod-api-ingress
+  namespace: microapp-prod
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: ["api.myapp.com", "auth.myapp.com"]
+      secretName: microapp-prod-api-tls
+  rules:
+    - host: api.myapp.com
+      http:
+        paths:
+          - path: /api/users
+            pathType: Prefix
+            backend:
+              service:
+                name: user-service
+                port: { number: 8081 }
+          - path: /api/products
+            pathType: Prefix
+            backend:
+              service:
+                name: product-service
+                port: { number: 8082 }
+          - path: /api/orders
+            pathType: Prefix
+            backend:
+              service:
+                name: order-service
+                port: { number: 8083 }
+    - host: auth.myapp.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: keycloak
+                port: { number: 8080 }
