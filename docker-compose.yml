@@ -1,0 +1,150 @@
+# ROOT docker-compose.yml — run the ENTIRE system with one command from
+# the project root:
+#
+#     docker compose up -d --build
+#
+# ---------------------------------------------------------------------
+# MEMORY NOTE: this version runs ONE Postgres container (not four) —
+# see the "postgres" service below. It hosts four separate databases
+# (userdb, productdb, orderdb, keycloak), one per service, still fully
+# isolated from each other, just sharing a single server process to
+# keep total memory usage low on local machines. See
+# docker/init-db/01-create-databases.sh for how the databases get
+# created, and docker/README.md for more on this tradeoff (and how to
+# go back to one-container-per-database if you ever need to for a
+# closer production simulation).
+# ---------------------------------------------------------------------
+#
+# This starts all 8 containers: 1 shared Postgres, Keycloak, the 3
+# Spring Boot backends (built via the multi-module Maven parent
+# pom.xml at the repo root — see pom.xml), and the 3 React
+# micro-frontends (dev mode with hot reload).
+#
+# For infra-only (databases + Keycloak, running each app manually with
+# npm start / mvnw spring-boot:run), or the production-style build, see
+# the docker/ folder instead — docker/README.md explains all the options.
+
+version: "3.8"
+
+services:
+  # ---------------- Infrastructure ----------------
+  # ONE Postgres server for everything. See docker/init-db/ for the
+  # script that creates the 4 separate databases on first startup.
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    ports: ["5432:5432"]
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./docker/init-db:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: postgres
+      KC_DB_PASSWORD: postgres
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+    ports: ["8080:8080"]
+    volumes:
+      - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ---------------- Backend microservices (built via root pom.xml) ----------------
+  user-service:
+    build:
+      context: .
+      dockerfile: user-service/Dockerfile
+    ports: ["8081:8081"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/userdb
+      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/microapp
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/microapp/protocol/openid-connect/certs
+
+  product-service:
+    build:
+      context: .
+      dockerfile: product-service/Dockerfile
+    ports: ["8082:8082"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/productdb
+      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/microapp
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/microapp/protocol/openid-connect/certs
+
+  order-service:
+    build:
+      context: .
+      dockerfile: order-service/Dockerfile
+    ports: ["8083:8083"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+      product-service:
+        condition: service_started
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/orderdb
+      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/microapp
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/microapp/protocol/openid-connect/certs
+      PRODUCT_SERVICE_BASE_URL: http://product-service:8082
+
+  # ---------------- Micro-frontends (hot-reload dev mode) ----------------
+  shell-app:
+    build:
+      context: ./shell-app
+      dockerfile: Dockerfile.dev
+    ports: ["3000:3000"]
+    environment:
+      - CHOKIDAR_USEPOLLING=true
+    volumes:
+      - ./shell-app/src:/app/src
+    command: npm start
+
+  product-mf:
+    build:
+      context: ./product-mf
+      dockerfile: Dockerfile.dev
+    ports: ["3001:3001"]
+    environment:
+      - CHOKIDAR_USEPOLLING=true
+    volumes:
+      - ./product-mf/src:/app/src
+    command: npm start
+
+  order-mf:
+    build:
+      context: ./order-mf
+      dockerfile: Dockerfile.dev
+    ports: ["3002:3002"]
+    environment:
+      - CHOKIDAR_USEPOLLING=true
+    volumes:
+      - ./order-mf/src:/app/src
+    command: npm start
+
+volumes:
+  pg_data:

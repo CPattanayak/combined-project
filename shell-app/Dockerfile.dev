@@ -1,0 +1,10 @@
+# DEV image — runs the live webpack-dev-server with hot reload.
+# Source code is mounted as a volume (see docker-compose.dev.yml), so
+# this image itself only needs node_modules installed once.
+FROM node:18-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm install
+COPY . .
+EXPOSE 3000
+CMD ["npm", "start"]

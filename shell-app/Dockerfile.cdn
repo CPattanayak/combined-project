@@ -1,0 +1,23 @@
+# BUILD-AND-UPLOAD variant — alternative to Dockerfile (which builds AND
+# serves via nginx forever). This one builds, uploads the result to a CDN
+# (MinIO locally / S3+CloudFront in prod), then EXITS — no long-running
+# server process for this app at all once the upload succeeds. See
+# docs/CDN_DEPLOYMENT.md for when to use this vs the regular Dockerfile.
+FROM node:18-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm install
+COPY . .
+
+ARG SHELL_PUBLIC_URL
+ARG PRODUCT_MF_URL
+ARG ORDER_MF_URL
+ENV SHELL_PUBLIC_URL=$SHELL_PUBLIC_URL
+ENV PRODUCT_MF_URL=$PRODUCT_MF_URL
+ENV ORDER_MF_URL=$ORDER_MF_URL
+
+RUN npm run build
+
+# CDN credentials passed at RUN time (docker-compose environment:), never
+# baked into the image at build time.
+CMD ["npm", "run", "deploy"]

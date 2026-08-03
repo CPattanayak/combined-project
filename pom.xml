@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <!--
+    This is a Maven "parent POM" (packaging = pom, no actual code of its own).
+    Its two jobs:
+
+      1. AGGREGATOR — the <modules> list below tells Maven "these three
+         folders are all part of one multi-module project." This lets you
+         run ONE command from this root folder and build/test all three
+         services together:
+             mvn clean install
+         instead of separately cd-ing into user-service, product-service,
+         and order-service and running the same command three times.
+
+      2. PARENT / DEPENDENCY MANAGEMENT — each service's own pom.xml now
+         points its <parent> at THIS file instead of directly at
+         spring-boot-starter-parent. That means Spring Boot's version,
+         Java version, and shared plugin config are declared ONCE, here,
+         instead of being copy-pasted into every service (and risking them
+         drifting out of sync over time).
+
+    IMPORTING INTO YOUR IDE: open THIS folder (the repo root) as a Maven
+    project in IntelliJ / Eclipse / VS Code, and all three services show up
+    as modules of one project automatically — no need to open each service
+    folder as a separate project.
+  -->
+
+  <groupId>com.app</groupId>
+  <artifactId>microservice-project-parent</artifactId>
+  <version>1.0.0</version>
+  <packaging>pom</packaging>
+  <name>microservice-project-parent</name>
+  <description>Parent POM aggregating user-service, product-service, and order-service</description>
+
+  <!-- Inheriting from Spring Boot's own parent gives every child module
+       sensible default dependency VERSIONS for the entire Spring
+       ecosystem (Spring Web, Spring Data, Spring Security, etc.) without
+       having to specify a <version> on each <dependency> individually. -->
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>3.3.2</version>
+    <relativePath/>
+  </parent>
+
+  <!-- Every folder listed here must contain its own pom.xml with
+       <parent><artifactId>microservice-project-parent</artifactId></parent>
+       pointing back at this file (see each service's pom.xml). -->
+  <modules>
+    <module>user-service</module>
+    <module>product-service</module>
+    <module>order-service</module>
+  </modules>
+
+  <properties>
+    <java.version>17</java.version>
+    <maven.compiler.source>17</maven.compiler.source>
+    <maven.compiler.target>17</maven.compiler.target>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+  </properties>
+
+  <!--
+    dependencyManagement declares VERSIONS ONLY — it does not add these
+    dependencies to every module automatically. Each service's own
+    pom.xml still lists which of these it actually needs under its own
+    <dependencies> block, just WITHOUT a <version> tag (it's inherited
+    from here). This is the standard Maven pattern for keeping every
+    microservice using the exact same library versions without repeating
+    version numbers three times.
+  -->
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.postgresql</groupId>
+        <artifactId>postgresql</artifactId>
+        <version>42.7.3</version>
+        <scope>runtime</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <build>
+    <pluginManagement>
+      <plugins>
+        <!-- Configured once here; each service's own pom.xml just
+             references spring-boot-maven-plugin by groupId/artifactId
+             with no extra config needed, since it's defined here. -->
+        <plugin>
+          <groupId>org.springframework.boot</groupId>
+          <artifactId>spring-boot-maven-plugin</artifactId>
+        </plugin>
+      </plugins>
+    </pluginManagement>
+  </build>
+</project>

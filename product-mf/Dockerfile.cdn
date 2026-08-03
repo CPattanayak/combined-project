@@ -1,0 +1,13 @@
+FROM node:18-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm install
+COPY . .
+
+ARG PRODUCT_MF_PUBLIC_URL
+ARG SHELL_URL
+ENV PRODUCT_MF_PUBLIC_URL=$PRODUCT_MF_PUBLIC_URL
+ENV SHELL_URL=$SHELL_URL
+
+RUN npm run build
+CMD ["npm", "run", "deploy"]

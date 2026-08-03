@@ -1,0 +1,109 @@
+# The three micro-frontends. Each is stateless nginx serving pre-built
+# static files (see each app's Dockerfile — a multi-stage build). The
+# specific public URLs (SHELL_PUBLIC_URL, PRODUCT_MF_URL, etc.) were
+# already baked into the JS files at DOCKER BUILD time (via --build-arg),
+# so there's nothing environment-specific to configure here at deploy time
+# — that's the whole benefit of building the URLs in ahead of time rather
+# than trying to configure them after the fact.
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shell-app
+  namespace: microapp
+  labels: { app: shell-app }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: shell-app }
+  template:
+    metadata:
+      labels: { app: shell-app }
+    spec:
+      containers:
+        - name: shell-app
+          image: myregistry.io/shell-app:latest
+          ports: [{ containerPort: 80 }]
+          resources:
+            requests: { cpu: "100m", memory: "128Mi" }
+            limits: { cpu: "300m", memory: "256Mi" }
+          readinessProbe:
+            httpGet: { path: /, port: 80 }
+            initialDelaySeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shell-app-service
+  namespace: microapp
+spec:
+  selector: { app: shell-app }
+  ports: [{ port: 80, targetPort: 80 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: product-mf
+  namespace: microapp
+  labels: { app: product-mf }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: product-mf }
+  template:
+    metadata:
+      labels: { app: product-mf }
+    spec:
+      containers:
+        - name: product-mf
+          image: myregistry.io/product-mf:latest
+          ports: [{ containerPort: 80 }]
+          resources:
+            requests: { cpu: "100m", memory: "128Mi" }
+            limits: { cpu: "300m", memory: "256Mi" }
+          readinessProbe:
+            httpGet: { path: /, port: 80 }
+            initialDelaySeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: product-mf-service
+  namespace: microapp
+spec:
+  selector: { app: product-mf }
+  ports: [{ port: 80, targetPort: 80 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-mf
+  namespace: microapp
+  labels: { app: order-mf }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: order-mf }
+  template:
+    metadata:
+      labels: { app: order-mf }
+    spec:
+      containers:
+        - name: order-mf
+          image: myregistry.io/order-mf:latest
+          ports: [{ containerPort: 80 }]
+          resources:
+            requests: { cpu: "100m", memory: "128Mi" }
+            limits: { cpu: "300m", memory: "256Mi" }
+          readinessProbe:
+            httpGet: { path: /, port: 80 }
+            initialDelaySeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: order-mf-service
+  namespace: microapp
+spec:
+  selector: { app: order-mf }
+  ports: [{ port: 80, targetPort: 80 }]

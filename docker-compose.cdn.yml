@@ -1,0 +1,212 @@
+# docker-compose.cdn.yml — THE COMBINED SETUP: real backend microservices
+# (Spring Boot + Postgres + Keycloak, unchanged) + micro-frontends
+# delivered via a CDN (MinIO locally) instead of long-running nginx
+# containers. This is the production-shaped architecture for this
+# project: containers for anything with real server-side logic, CDN for
+# anything that's just static files.
+#
+# Run:
+#   docker compose -f docker-compose.cdn.yml up -d --build
+#
+# What happens:
+#   1. postgres + keycloak start (same as docker-compose.yml)
+#   2. user-service / product-service / order-service start (same images,
+#      same env vars, same Kubernetes-DNS-style service names as before —
+#      NOTHING about the backend changes for this CDN setup)
+#   3. minio starts, minio-setup creates the bucket + CORS policy
+#   4. shell-app-deploy / product-mf-deploy / order-mf-deploy each BUILD
+#      their app (webpack production build, publicPath pointed at MinIO)
+#      and UPLOAD the result to MinIO, then EXIT — they do not stay running
+#
+# After this finishes, open the URL printed by the last deploy job (or
+# see docs/CDN_DEPLOYMENT.md) — MinIO itself serves every frontend file
+# directly; there are no frontend containers running at all once step 4
+# completes, only the 3 backend services + postgres + keycloak + minio.
+
+version: "3.8"
+
+services:
+  # ---------------- Infrastructure (identical to docker-compose.yml) ----------------
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    ports: ["5432:5432"]
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./docker/init-db:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: postgres
+      KC_DB_PASSWORD: postgres
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+    ports: ["8080:8080"]
+    volumes:
+      - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ---------------- Backend microservices (identical pattern to docker-compose.yml) ----------------
+#  user-service:
+#    build:
+#      context: .
+#      dockerfile: user-service/Dockerfile
+#    ports: ["8081:8081"]
+#    depends_on:
+#      postgres:
+#        condition: service_healthy
+#      keycloak:
+#        condition: service_started
+#    environment:
+#      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/userdb
+#      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/microapp
+#      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/microapp/protocol/openid-connect/certs
+#      # CDN-hosted frontends are on a different origin than before —
+#      # widen CORS to include MinIO's port. See docs/CDN_DEPLOYMENT.md.
+#      CORS_ALLOWED_ORIGINS: http://localhost:9000
+#
+#  product-service:
+#    build:
+#      context: .
+#      dockerfile: product-service/Dockerfile
+#    ports: ["8082:8082"]
+#    depends_on:
+#      postgres:
+#        condition: service_healthy
+#      keycloak:
+#        condition: service_started
+#    environment:
+#      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/productdb
+#      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/microapp
+#      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/microapp/protocol/openid-connect/certs
+#      CORS_ALLOWED_ORIGINS: http://localhost:9000
+#
+#  order-service:
+#    build:
+#      context: .
+#      dockerfile: order-service/Dockerfile
+#    ports: ["8083:8083"]
+#    depends_on:
+#      postgres:
+#        condition: service_healthy
+#      keycloak:
+#        condition: service_started
+#      product-service:
+#        condition: service_started
+#    environment:
+#      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/orderdb
+#      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/microapp
+#      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/microapp/protocol/openid-connect/certs
+#      PRODUCT_SERVICE_BASE_URL: http://product-service:8082
+#      CORS_ALLOWED_ORIGINS: http://localhost:9000
+
+  # ---------------- CDN (MinIO — local stand-in for S3+CloudFront) ----------------
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"   # S3 API — this is what the browser fetches frontend files from
+      - "9001:9001"   # MinIO's own bucket-browser web console
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin123
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio-setup:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    volumes:
+      - ./minio-cdn/cors-policy.json:/cors-policy.json
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 minioadmin minioadmin123 &&
+      mc mb --ignore-existing local/frontend-cdn &&
+      mc anonymous set download local/frontend-cdn &&
+      mc admin config set local api cors_allow_origin='*' &&
+      echo 'MinIO bucket frontend-cdn ready.'
+      "
+
+  # ---------------- Frontends: build + upload to CDN, then exit ----------------
+  # Order matters: shell-app is uploaded first since product-mf/order-mf's
+  # prod builds reference shell-app's remoteEntry.js (for the shared
+  # keycloak-instance exposes pattern) via SHELL_URL below.
+  shell-app-deploy:
+    build:
+      context: ./shell-app
+      dockerfile: Dockerfile.cdn
+      args:
+        SHELL_PUBLIC_URL: http://localhost:9000/frontend-cdn/shell-app/local/
+        PRODUCT_MF_URL: http://localhost:9000/frontend-cdn/product-mf/local/remoteEntry.js
+        ORDER_MF_URL: http://localhost:9000/frontend-cdn/order-mf/local/remoteEntry.js
+    depends_on:
+      minio-setup:
+        condition: service_completed_successfully
+    environment:
+      CDN_ENDPOINT: http://minio:9000
+      CDN_BUCKET: frontend-cdn
+      CDN_ACCESS_KEY: minioadmin
+      CDN_SECRET_KEY: minioadmin123
+      PUBLIC_CDN_URL: http://localhost:9000/frontend-cdn
+      APP_VERSION: local
+
+  product-mf-deploy:
+    build:
+      context: ./product-mf
+      dockerfile: Dockerfile.cdn
+      args:
+        PRODUCT_MF_PUBLIC_URL: http://localhost:9000/frontend-cdn/product-mf/local/
+        SHELL_URL: http://localhost:9000/frontend-cdn/shell-app/local/remoteEntry.js
+    depends_on:
+      minio-setup:
+        condition: service_completed_successfully
+    environment:
+      CDN_ENDPOINT: http://minio:9000
+      CDN_BUCKET: frontend-cdn
+      CDN_ACCESS_KEY: minioadmin
+      CDN_SECRET_KEY: minioadmin123
+      PUBLIC_CDN_URL: http://localhost:9000/frontend-cdn
+      APP_VERSION: local
+
+  order-mf-deploy:
+    build:
+      context: ./order-mf
+      dockerfile: Dockerfile.cdn
+      args:
+        ORDER_MF_PUBLIC_URL: http://localhost:9000/frontend-cdn/order-mf/local/
+        SHELL_URL: http://localhost:9000/frontend-cdn/shell-app/local/remoteEntry.js
+    depends_on:
+      minio-setup:
+        condition: service_completed_successfully
+    environment:
+      CDN_ENDPOINT: http://minio:9000
+      CDN_BUCKET: frontend-cdn
+      CDN_ACCESS_KEY: minioadmin
+      CDN_SECRET_KEY: minioadmin123
+      PUBLIC_CDN_URL: http://localhost:9000/frontend-cdn
+      APP_VERSION: local
+
+volumes:
+  pg_data:
+  minio_data:

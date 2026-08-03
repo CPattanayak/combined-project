@@ -1,0 +1,138 @@
+# "PROD-STYLE" compose — builds optimized static/jar images, no source
+# mounting, no hot reload. Good for a single-VM production deployment or
+# as a staging environment before moving to Kubernetes (see ../k8s/).
+# Run: docker compose -f docker-compose.prod.yml up -d --build
+#
+# MEMORY NOTE: like the other compose files, this runs ONE Postgres
+# container hosting 4 separate databases rather than 4 separate
+# containers. For a REAL production deployment you'd typically want
+# each service's database on its own managed instance (e.g. separate
+# RDS/CloudSQL instances) for blast-radius isolation — see k8s/02-postgres.yaml
+# for that pattern, which still uses one StatefulSet per database. This
+# compose file optimizes for a lean single-machine footprint instead.
+version: "3.8"
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: postgres
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./init-db:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0
+    command: ["start", "--import-realm", "--hostname=${KEYCLOAK_HOSTNAME}"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: postgres
+      KC_DB_PASSWORD: ${DB_PASSWORD}
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN_USER}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+    ports: ["8080:8080"]
+    volumes:
+      - ../keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  user-service:
+    build:
+      context: ..
+      dockerfile: user-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/userdb
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/microapp
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/microapp/protocol/openid-connect/certs
+    restart: unless-stopped
+
+  product-service:
+    build:
+      context: ..
+      dockerfile: product-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/productdb
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/microapp
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/microapp/protocol/openid-connect/certs
+    restart: unless-stopped
+
+  order-service:
+    build:
+      context: ..
+      dockerfile: order-service/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+      product-service:
+        condition: service_started
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/orderdb
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/microapp
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/microapp/protocol/openid-connect/certs
+      PRODUCT_SERVICE_BASE_URL: http://product-service:8082
+    restart: unless-stopped
+
+  shell-app:
+    build:
+      context: ../shell-app
+      args:
+        SHELL_PUBLIC_URL: ${SHELL_PUBLIC_URL}
+        PRODUCT_MF_URL: ${PRODUCT_MF_URL}
+        ORDER_MF_URL: ${ORDER_MF_URL}
+    restart: unless-stopped
+
+  product-mf:
+    build:
+      context: ../product-mf
+      args:
+        PRODUCT_MF_PUBLIC_URL: ${PRODUCT_MF_PUBLIC_URL}
+        SHELL_URL: ${SHELL_URL}
+    restart: unless-stopped
+
+  order-mf:
+    build:
+      context: ../order-mf
+      args:
+        ORDER_MF_PUBLIC_URL: ${ORDER_MF_PUBLIC_URL}
+        SHELL_URL: ${SHELL_URL}
+    restart: unless-stopped
+
+  # A reverse proxy (nginx) is what actually exposes port 80/443 to the
+  # world and routes /, /product-mf/, /order-mf/ to the right container —
+  # the exact same routing job a Kubernetes Ingress does (see ../k8s/ingress.yaml).
+  reverse-proxy:
+    image: nginx:alpine
+    ports: ["80:80"]
+    volumes:
+      - ./nginx.prod.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on: [shell-app, product-mf, order-mf]
+    restart: unless-stopped
+
+volumes:
+  pg_data:

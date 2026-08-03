@@ -1,0 +1,6 @@
+# A Namespace keeps everything for this project grouped together and
+# isolated from other apps that might share the same Kubernetes cluster.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: microapp
