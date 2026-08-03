@@ -8,16 +8,45 @@ that Deployment a stable internal address other pods can call, even as
 individual pods come and go. An Ingress is the one public front door that
 routes outside traffic to the right internal Service based on the URL.**
 
-## Frontends are NOT deployed here
+## Frontends: not deployed here by default (Cloudflare Pages), with an optional in-cluster alternative
 
-There is deliberately no frontend Deployment/Service/Ingress routing in
-this folder. All three micro-frontends (`shell-app`, `product-mf`,
+By default, there is no frontend Deployment/Service in this folder's core
+files (`00`-`06`). All three micro-frontends (`shell-app`, `product-mf`,
 `order-mf`) are served entirely from **Cloudflare Pages** —
 see `../docs/CLOUDFLARE_DEPLOYMENT.md`. Cloudflare's own edge network
 serves those static files directly; Kubernetes has no role in frontend
-delivery in this setup, so there's nothing to define here for it. If you
-ever want to go back to serving frontends from this cluster instead
-(e.g. no Cloudflare account), see the note at the bottom of this file.
+delivery in that setup.
+
+**If you'd rather keep frontend hosting entirely inside your own
+cluster** instead of using Cloudflare Pages, `08-minio.yaml` +
+`09-frontend-deploy-jobs.yaml` are an OPTIONAL alternative: a self-hosted,
+S3-compatible object store (MinIO) running as a StatefulSet, serving the
+same static files Cloudflare Pages would have — see
+`../docs/K8S_MINIO_CDN.md` for the full walkthrough and the tradeoffs
+(you lose Cloudflare's global edge caching, but gain full infrastructure
+self-containment). These two files are optional and inert if unused —
+apply them only if you're choosing this path over Cloudflare Pages.
+
+If you want a THIRD option — classic nginx-served frontend containers,
+no CDN of any kind — see the note at the bottom of this file.
+
+## Two real environments: `qa/` and `prod/`
+
+The files listed below (`00-namespace.yaml` through `09-frontend-deploy-jobs.yaml`)
+are the REFERENCE/TEMPLATE versions — a single, generic `microapp`
+namespace, useful for understanding each piece in isolation. For actually
+running this project's two real environments, use the pre-built,
+namespace-specific manifest sets instead:
+
+- **`k8s/qa/`** — namespace `microapp-qa`, includes MinIO + frontend
+  upload Jobs (QA hosts its own frontends, no Cloudflare) — deploy with
+  `scripts/deploy-qa.sh`
+- **`k8s/prod/`** — namespace `microapp-prod`, includes `cloudflared`,
+  EXCLUDES MinIO/frontend Jobs (prod frontends are on Cloudflare Pages) —
+  deploy with `scripts/deploy-prod.sh`
+
+Full explanation of the QA/Prod split, naming conventions, and promotion
+flow: `../docs/ENVIRONMENTS.md`.
 
 ## Files, in the order you'd apply them
 
@@ -28,8 +57,10 @@ ever want to go back to serving frontends from this cluster instead
 | `02-postgres.yaml` | 4 Postgres StatefulSets + Services | The 4 databases (user/product/order/keycloak), each with its own persistent disk |
 | `03-keycloak.yaml` | Keycloak Deployment + Service | The login/JWT server |
 | `04-backend-services.yaml` | 3 Spring Boot Deployments + Services | user-service, product-service, order-service |
-| `05-ingress.yaml` | 1 Ingress | Public front door for the backend APIs + Keycloak ONLY (no frontend routing) |
+| `05-ingress.yaml` | 1 Ingress | Public front door for the backend APIs + Keycloak, plus an optional MinIO CDN route (see below) |
 | `06-cloudflared.yaml` | Cloudflare Tunnel Deployment (optional) | Exposes `05-ingress.yaml` to the internet WITHOUT a cloud LoadBalancer — see `../docs/CLOUDFLARE_TUNNEL.md` |
+| `08-minio.yaml` | MinIO StatefulSet + Service + bucket-setup Job (optional) | Self-hosted, in-cluster CDN alternative to Cloudflare Pages — see `../docs/K8S_MINIO_CDN.md` |
+| `09-frontend-deploy-jobs.yaml` | 3 Kubernetes Jobs (optional) | Build-and-upload each frontend to the in-cluster MinIO, run once then exit — see `../docs/K8S_MINIO_CDN.md` |
 
 ## Why StatefulSet for databases but Deployment for everything else?
 

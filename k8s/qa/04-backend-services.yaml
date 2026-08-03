@@ -1,0 +1,145 @@
+# All three Spring Boot microservices. Each is a stateless Deployment
+# (safe to run multiple replicas, safe to restart anytime) talking to its
+# own dedicated Postgres Service by its cluster-internal DNS name
+# (e.g. "postgres-user" — Kubernetes gives every Service a DNS name
+# automatically, resolvable from any pod in the same namespace).
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: user-service
+  namespace: microapp-qa
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: user-service }
+  template:
+    metadata:
+      labels: { app: user-service }
+    spec:
+      containers:
+        - name: user-service
+          image: myregistry.io/user-service:qa
+          env:
+            - name: SPRING_DATASOURCE_URL
+              value: jdbc:postgresql://postgres-user:5432/userdb
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: db-credentials, key: POSTGRES_PASSWORD }
+            - name: KEYCLOAK_ISSUER_URI
+              value: http://keycloak:8080/realms/microapp
+            - name: KEYCLOAK_JWK_SET_URI
+              value: http://keycloak:8080/realms/microapp/protocol/openid-connect/certs
+            - name: CORS_ALLOWED_ORIGINS
+              value: "https://cdn-qa.myapp.com"  # comma-separated list; update per environment (see k8s/qa/ and k8s/prod/)
+          ports: [{ containerPort: 8081 }]
+          resources:
+            requests: { cpu: "200m", memory: "384Mi" }
+            limits: { cpu: "500m", memory: "512Mi" }
+          readinessProbe:
+            httpGet: { path: /api/users/health, port: 8081 }
+            initialDelaySeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: user-service
+  namespace: microapp-qa
+spec:
+  selector: { app: user-service }
+  ports: [{ port: 8081, targetPort: 8081 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: product-service
+  namespace: microapp-qa
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: product-service }
+  template:
+    metadata:
+      labels: { app: product-service }
+    spec:
+      containers:
+        - name: product-service
+          image: myregistry.io/product-service:qa
+          env:
+            - name: SPRING_DATASOURCE_URL
+              value: jdbc:postgresql://postgres-product:5432/productdb
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: db-credentials, key: POSTGRES_PASSWORD }
+            - name: KEYCLOAK_ISSUER_URI
+              value: http://keycloak:8080/realms/microapp
+            - name: KEYCLOAK_JWK_SET_URI
+              value: http://keycloak:8080/realms/microapp/protocol/openid-connect/certs
+            - name: CORS_ALLOWED_ORIGINS
+              value: "https://cdn-qa.myapp.com"  # comma-separated list; update per environment (see k8s/qa/ and k8s/prod/)
+          ports: [{ containerPort: 8082 }]
+          resources:
+            requests: { cpu: "200m", memory: "384Mi" }
+            limits: { cpu: "500m", memory: "512Mi" }
+          readinessProbe:
+            httpGet: { path: /api/products/health, port: 8082 }
+            initialDelaySeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: product-service
+  namespace: microapp-qa
+spec:
+  selector: { app: product-service }
+  ports: [{ port: 8082, targetPort: 8082 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-service
+  namespace: microapp-qa
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: order-service }
+  template:
+    metadata:
+      labels: { app: order-service }
+    spec:
+      containers:
+        - name: order-service
+          image: myregistry.io/order-service:qa
+          env:
+            - name: SPRING_DATASOURCE_URL
+              value: jdbc:postgresql://postgres-order:5432/orderdb
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: db-credentials, key: POSTGRES_PASSWORD }
+            - name: KEYCLOAK_ISSUER_URI
+              value: http://keycloak:8080/realms/microapp
+            - name: KEYCLOAK_JWK_SET_URI
+              value: http://keycloak:8080/realms/microapp/protocol/openid-connect/certs
+            - name: CORS_ALLOWED_ORIGINS
+              value: "https://cdn-qa.myapp.com"  # comma-separated list; update per environment (see k8s/qa/ and k8s/prod/)
+            # Service-to-service call target — Kubernetes DNS name, NOT
+            # localhost, since order-service and product-service are
+            # separate pods (possibly on separate nodes).
+            - name: PRODUCT_SERVICE_BASE_URL
+              value: http://product-service:8082
+          ports: [{ containerPort: 8083 }]
+          resources:
+            requests: { cpu: "200m", memory: "384Mi" }
+            limits: { cpu: "500m", memory: "512Mi" }
+          readinessProbe:
+            httpGet: { path: /api/orders/health, port: 8083 }
+            initialDelaySeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: order-service
+  namespace: microapp-qa
+spec:
+  selector: { app: order-service }
+  ports: [{ port: 8083, targetPort: 8083 }]

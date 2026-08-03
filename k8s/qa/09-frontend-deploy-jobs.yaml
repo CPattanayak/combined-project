@@ -1,0 +1,113 @@
+# Three Kubernetes Jobs — NOT Deployments — since their whole job is
+# "run the upload once, then finish successfully and stop." This mirrors
+# docker-compose.cdn.yml's shell-app-deploy/product-mf-deploy/
+# order-mf-deploy services (which also build+exit rather than run forever).
+#
+# IMPORTANT — there are TWO separate URLs involved, easy to mix up:
+#
+#   1. PUBLIC_CDN_URL / SHELL_PUBLIC_URL / etc. (build-time, baked into
+#      the image when you build it — see step 1 in docs/K8S_MINIO_CDN.md)
+#      This is the PUBLIC-FACING domain browsers will actually use, e.g.
+#      https://cdn.myapp.com/frontend-cdn — it must match whatever
+#      hostname your Ingress (k8s/05-ingress.yaml) or Cloudflare Tunnel
+#      (k8s/06-cloudflared.yaml) routes to the "minio" Service.
+#
+#   2. CDN_ENDPOINT (runtime, set here as an env var on the Job) — the
+#      INTERNAL Kubernetes-DNS address the upload script uses to actually
+#      PUSH files into MinIO: http://minio:9000. This is never seen by
+#      browsers at all — it's purely how the Job reaches MinIO over the
+#      cluster's internal network to perform the upload.
+#
+# These two URLs being different (public domain vs internal cluster DNS)
+# is normal and expected — same relationship as CDN_ENDPOINT vs
+# PUBLIC_CDN_URL in docker-compose.cdn.yml, just with a real public domain
+# here instead of docker-compose's "they happen to be the same localhost
+# port" convenience.
+#
+# Prerequisite: build and push these images FIRST (see
+# docs/K8S_MINIO_CDN.md step 1) — the build step bakes in the PUBLIC
+# URLs; these Job manifests only supply the INTERNAL upload credentials
+# at apply time.
+
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: shell-app-deploy
+  namespace: microapp-qa
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: shell-app-deploy
+          image: myregistry.io/shell-app-cdn:qa
+          env:
+            - name: CDN_ENDPOINT
+              value: http://minio:9000
+            - name: CDN_BUCKET
+              value: frontend-cdn
+            - name: CDN_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: { name: minio-credentials, key: rootUser }
+            - name: CDN_SECRET_KEY
+              valueFrom:
+                secretKeyRef: { name: minio-credentials, key: rootPassword }
+            - name: APP_VERSION
+              value: "v1"
+  # NOTE: no Service defined for this Job's pod — it uploads and exits,
+  # nothing else needs to reach it directly.
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: product-mf-deploy
+  namespace: microapp-qa
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: product-mf-deploy
+          image: myregistry.io/product-mf-cdn:qa
+          env:
+            - name: CDN_ENDPOINT
+              value: http://minio:9000
+            - name: CDN_BUCKET
+              value: frontend-cdn
+            - name: CDN_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: { name: minio-credentials, key: rootUser }
+            - name: CDN_SECRET_KEY
+              valueFrom:
+                secretKeyRef: { name: minio-credentials, key: rootPassword }
+            - name: APP_VERSION
+              value: "v1"
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: order-mf-deploy
+  namespace: microapp-qa
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: order-mf-deploy
+          image: myregistry.io/order-mf-cdn:qa
+          env:
+            - name: CDN_ENDPOINT
+              value: http://minio:9000
+            - name: CDN_BUCKET
+              value: frontend-cdn
+            - name: CDN_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: { name: minio-credentials, key: rootUser }
+            - name: CDN_SECRET_KEY
+              valueFrom:
+                secretKeyRef: { name: minio-credentials, key: rootPassword }
+            - name: APP_VERSION
+              value: "v1"

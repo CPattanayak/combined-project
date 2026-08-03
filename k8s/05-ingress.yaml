@@ -36,7 +36,7 @@ metadata:
 spec:
   ingressClassName: nginx
   tls:
-    - hosts: ["api.myapp.com", "auth.myapp.com"]
+    - hosts: ["api.myapp.com", "auth.myapp.com", "cdn.myapp.com"]
       secretName: microapp-api-tls
   rules:
     - host: api.myapp.com
@@ -73,3 +73,20 @@ spec:
               service:
                 name: keycloak
                 port: { number: 8080 }
+    # OPTIONAL — only needed if using the "MinIO on Kubernetes" CDN option
+    # (k8s/08-minio.yaml, k8s/09-frontend-deploy-jobs.yaml) instead of
+    # Cloudflare Pages. Exposes MinIO's S3 API publicly so browsers can
+    # fetch remoteEntry.js/chunk files directly from it. See
+    # docs/K8S_MINIO_CDN.md for the full walkthrough — this route is
+    # unused/harmless to leave in place if you're using Cloudflare Pages
+    # instead (nothing will ever call it, but it also costs nothing to
+    # define).
+    - host: cdn.myapp.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: minio
+                port: { number: 9000 }

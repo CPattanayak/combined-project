@@ -489,8 +489,9 @@ Each folder has its own focused README with file-by-file explanations:
 | **A. One command, everything** (recommended default) | `docker compose up -d --build` from the repo root | Full stack, hot-reload frontends, no local Java/Node/Maven needed |
 | **B. Manual/native, fastest edit loop** | `docker compose up -d` in `docker/` + manual `npm start` / `mvnw spring-boot:run` in each folder | Fastest iteration for active development, hardcoded `localhost` URLs |
 | **C. Production-style, single machine** | `docker compose -f docker/docker-compose.prod.yml up -d --build` | Optimized builds, nginx reverse proxy, real domain names via `.env` |
-| **D. CDN-delivered frontends + containerized backends** | `docker compose -f docker-compose.cdn.yml up -d --build` | Real backend microservices (unchanged) + frontends served from MinIO (local) or S3+CloudFront (prod) instead of nginx containers — see `docs/CDN_DEPLOYMENT.md`. For Cloudflare Pages instead of S3+CloudFront, see `docs/CLOUDFLARE_DEPLOYMENT.md` |
-| **E. Kubernetes** | See `k8s/README.md` | Multi-machine, auto-scaling, auto-healing — the real production target |
+| **D. CDN-delivered frontends + containerized backends (local)** | `docker compose -f docker-compose.cdn.yml up -d --build` | Real backend microservices (unchanged) + frontends served from local MinIO instead of nginx containers — see `docs/CDN_DEPLOYMENT.md` |
+| **E. QA cluster (Kubernetes + in-cluster MinIO)** | `REGISTRY=myregistry.io bash scripts/deploy-qa.sh` | Backend + frontends both on Kubernetes, frontends served from self-hosted MinIO — see `docs/ENVIRONMENTS.md` and `docs/K8S_MINIO_CDN.md` |
+| **F. Production (Kubernetes backend + Cloudflare Pages frontend)** | `REGISTRY=myregistry.io SHELL_PAGES_URL=... bash scripts/deploy-prod.sh` | Backend on Kubernetes (exposed cost-free via Cloudflare Tunnel), frontends on Cloudflare Pages's global edge — see `docs/ENVIRONMENTS.md` and `docs/CLOUDFLARE_DEPLOYMENT.md` |
 
 **The key architectural point tying B/C/D together:** in local dev, the
 shell finds `product-mf` at a hardcoded `http://localhost:3001`. That
