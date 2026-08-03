@@ -1,0 +1,75 @@
+# The Ingress here handles ONLY backend APIs + Keycloak — NOT the
+# frontends. Since all three micro-frontends (shell-app/product-mf/
+# order-mf) are served entirely from Cloudflare Pages
+# (docs/CLOUDFLARE_DEPLOYMENT.md), there is no shell-app-service/
+# product-mf-service/order-mf-service running in this cluster at all —
+# there's nothing here for this Ingress to route frontend traffic to.
+# Cloudflare Pages serves static files directly from Cloudflare's own
+# edge network; Kubernetes plays no role in frontend delivery in this
+# setup.
+#
+# What THIS Ingress still routes:
+#   https://api.myapp.com/api/users     -> user-service
+#   https://api.myapp.com/api/products  -> product-service
+#   https://api.myapp.com/api/orders    -> order-service
+#   https://auth.myapp.com/             -> keycloak
+#
+# Requires an Ingress controller already installed in the cluster
+# (e.g. ingress-nginx — install separately, this file assumes it exists).
+#
+# COST NOTE: an Ingress controller's own Service is usually type
+# LoadBalancer by default, which most cloud providers bill for
+# (~$18-25/month). You can avoid that entirely with Cloudflare Tunnel
+# instead — see k8s/06-cloudflared.yaml and docs/CLOUDFLARE_TUNNEL.md.
+# The short version: change the ingress-nginx controller's own Service to
+# type ClusterIP (no public IP, no LoadBalancer charge), and let
+# cloudflared reach it over the cluster's internal network instead.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: microapp-api-ingress
+  namespace: microapp
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+    # If using cert-manager for automatic HTTPS certificates:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: ["api.myapp.com", "auth.myapp.com"]
+      secretName: microapp-api-tls
+  rules:
+    - host: api.myapp.com
+      http:
+        paths:
+          - path: /api/users
+            pathType: Prefix
+            backend:
+              service:
+                name: user-service
+                port: { number: 8081 }
+          - path: /api/products
+            pathType: Prefix
+            backend:
+              service:
+                name: product-service
+                port: { number: 8082 }
+          - path: /api/orders
+            pathType: Prefix
+            backend:
+              service:
+                name: order-service
+                port: { number: 8083 }
+    # Keycloak gets its own subdomain — this is the URL your realm's
+    # redirectUris/webOrigins (keycloak/realm-export.json) must be updated
+    # to match in a real deployment (currently set to localhost for dev,
+    # plus your Cloudflare Pages URLs — see docs/CLOUDFLARE_DEPLOYMENT.md).
+    - host: auth.myapp.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: keycloak
+                port: { number: 8080 }

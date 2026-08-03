@@ -1,0 +1,69 @@
+# cloudflared runs INSIDE the cluster and makes an OUTBOUND connection to
+# Cloudflare's edge network — this is the whole point: no LoadBalancer,
+# no public IP, no exposed port on this cluster at all. Cloudflare's edge
+# receives public requests (e.g. https://api.myapp.com/api/products) and
+# forwards them down the existing tunnel connection to whatever internal
+# URL you configured for that hostname (see docs/CLOUDFLARE_TUNNEL.md for
+# the dashboard setup step that maps hostnames -> internal Service URLs).
+#
+# This replaces a standard LoadBalancer Service for the Ingress
+# (k8s/06-ingress.yaml). Requests still flow through that same Ingress
+# internally — cloudflared just becomes the "door" that reaches it,
+# instead of a cloud LoadBalancer resource.
+#
+# Prerequisites (see docs/CLOUDFLARE_TUNNEL.md for full walkthrough):
+#   1. A Cloudflare account with your domain's DNS managed there
+#   2. A tunnel created via the dashboard (Zero Trust -> Networks -> Tunnels)
+#   3. The tunnel token from that setup, stored as a Kubernetes Secret:
+#        kubectl create secret generic cf-tunnel \
+#          --from-literal=token=YOUR_TUNNEL_TOKEN \
+#          -n microapp
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudflared
+  namespace: microapp
+  labels:
+    app: cloudflared
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: cloudflared
+  template:
+    metadata:
+      labels:
+        app: cloudflared
+    spec:
+      containers:
+        - name: cloudflared
+          image: cloudflare/cloudflared:latest
+          args:
+            - "tunnel"
+            - "--no-autoupdate"
+            - "run"
+          env:
+            - name: TUNNEL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: cf-tunnel
+                  key: token
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+          livenessProbe:
+            httpGet:
+              path: /ready
+              port: 2000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+
+# NOTE: no "kind: Service" of type LoadBalancer here on purpose — that's
+# the entire point of this setup. cloudflared makes OUTBOUND connections
+# to Cloudflare; nothing needs to accept INBOUND traffic on this cluster
+# directly, so there's no Service/LoadBalancer to define.

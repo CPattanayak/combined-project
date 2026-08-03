@@ -140,7 +140,7 @@ any of this. You'd also need to:
 | | `Dockerfile` (nginx) | `Dockerfile.cdn` (build+upload) |
 |---|---|---|
 | Result | Long-running container serving files | Builds, uploads to CDN, exits |
-| Use with | `docker-compose.prod.yml`, `k8s/05-frontend-deployments.yaml` | `docker-compose.cdn.yml`, `scripts/deploy-*.sh` |
+| Use with | `docker-compose.prod.yml` | `docker-compose.cdn.yml`, `scripts/deploy-*.sh`, Cloudflare Pages (`scripts/deploy-cloudflare.sh`) — note: Kubernetes (`k8s/`) no longer deploys frontends at all in this project, see `k8s/README.md` |
 | Idle cost | Non-zero (always-on pod/container) | Near-zero (only pay for CDN storage/bandwidth) |
 | When to pick | If you want everything on one infra platform (all Kubernetes, no external CDN dependency) | If you want the cost/speed benefits described in `docs/WHY_CDN.md` |
 
