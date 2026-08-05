@@ -30,8 +30,11 @@ metadata:
   name: microapp-qa-api-ingress
   namespace: microapp-qa
   annotations:
-    nginx.ingress.kubernetes.io/rewrite-target: /$2
-    # If using cert-manager for automatic HTTPS certificates:
+    # NOTE: no "rewrite-target" annotation here — see k8s/05-ingress.yaml's
+    # comment for the full explanation. This Ingress uses plain
+    # "pathType: Prefix" matching (no regex capture groups), so
+    # rewrite-target: /$2 would corrupt every request path rather than
+    # forward it correctly.
     cert-manager.io/cluster-issuer: letsencrypt-prod
 spec:
   ingressClassName: nginx

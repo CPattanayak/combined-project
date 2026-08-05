@@ -30,8 +30,16 @@ metadata:
   name: microapp-api-ingress
   namespace: microapp
   annotations:
-    nginx.ingress.kubernetes.io/rewrite-target: /$2
-    # If using cert-manager for automatic HTTPS certificates:
+    # NOTE: no "rewrite-target" annotation here. rewrite-target: /$2 only
+    # makes sense with regex-capture-group paths (e.g. /()(.*)) — this
+    # Ingress uses plain "pathType: Prefix" matching instead, which
+    # forwards the full original path straight through unchanged to each
+    # backend service. That's exactly what's needed here: product-service's
+    # @RequestMapping("/api/products") expects to actually RECEIVE
+    # "/api/products", not some rewritten fragment. Adding rewrite-target
+    # back without matching regex capture groups would corrupt every
+    # request path — don't re-add it unless you also switch these paths
+    # to a capturing regex AND add nginx.ingress.kubernetes.io/use-regex: "true".
     cert-manager.io/cluster-issuer: letsencrypt-prod
 spec:
   ingressClassName: nginx

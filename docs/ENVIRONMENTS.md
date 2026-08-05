@@ -77,6 +77,13 @@ underneath.
 
 ## Running a production deployment
 
+> ⚠️ **First time deploying to prod?** Complete the full Cloudflare setup
+> (Tunnel for the backend + Pages for the frontend + the required
+> Keycloak/CORS updates) BEFORE running the command below —
+> `docs/PROD_CLOUDFLARE_SETUP.md` is the step-by-step checklist. Skipping
+> it means login and API calls won't work even though the deploy itself
+> succeeds.
+
 ```bash
 REGISTRY=myregistry.io \
 SHELL_PAGES_URL=https://shell-app.pages.dev \
