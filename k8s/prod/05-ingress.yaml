@@ -20,7 +20,11 @@ metadata:
   name: microapp-prod-api-ingress
   namespace: microapp-prod
   annotations:
-    nginx.ingress.kubernetes.io/rewrite-target: /$2
+    # NOTE: no "rewrite-target" annotation here — see k8s/05-ingress.yaml's
+    # comment for the full explanation. This Ingress uses plain
+    # "pathType: Prefix" matching (no regex capture groups), so
+    # rewrite-target: /$2 would corrupt every request path rather than
+    # forward it correctly.
     cert-manager.io/cluster-issuer: letsencrypt-prod
 spec:
   ingressClassName: nginx

@@ -1,5 +1,11 @@
 # Deploying Frontends to Cloudflare Pages
 
+> 💡 **For production specifically**, `docs/PROD_CLOUDFLARE_SETUP.md` is
+> the complete step-by-step checklist combining THIS doc's Pages setup
+> with the Cloudflare Tunnel backend setup in one place, in the right
+> order. Read this doc for the underlying mechanism/reasoning; use that
+> one as your actual runbook.
+
 An alternative to S3+CloudFront (`docs/PRODUCTION_CDN.md`) — free tier
 with unlimited bandwidth, good fit for this project's 3 frontend apps.
 Backend services (`user-service`/`product-service`/`order-service`) are

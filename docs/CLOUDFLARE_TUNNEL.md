@@ -1,5 +1,11 @@
 # Cloudflare Tunnel — Expose Backend APIs Without a LoadBalancer
 
+> 💡 **For production specifically**, `docs/PROD_CLOUDFLARE_SETUP.md` is
+> the complete step-by-step checklist combining THIS doc's Tunnel setup
+> with the Cloudflare Pages frontend setup in one place, in the right
+> order. Read this doc for the underlying mechanism/reasoning; use that
+> one as your actual runbook.
+
 **The problem this solves:** if your frontends are on Cloudflare Pages
 (`docs/CLOUDFLARE_DEPLOYMENT.md`) but your backend APIs
 (`user-service`/`product-service`/`order-service`, behind
