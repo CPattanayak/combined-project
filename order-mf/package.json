@@ -5,6 +5,7 @@
   "scripts": {
     "start": "webpack serve --config webpack.dev.js --port 3002 --open",
     "build": "webpack build --config webpack.prod.js",
+    "cfbuild": "webpack build --config webpack.prod.cf.js",
     "postbuild": "node scripts/copy-headers.js",
     "deploy": "node scripts/upload-to-cdn.js"
   },

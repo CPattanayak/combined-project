@@ -48,7 +48,7 @@ echo "=== Building and deploying order-mf ==="
 cd order-mf
 ORDER_MF_PUBLIC_URL="${ORDER_MF_PAGES_URL}/" \
 SHELL_URL="${SHELL_PAGES_URL}/remoteEntry.js" \
-npm install && npm run build
+npm install && npm run cfbuild
 wrangler pages deploy dist --project-name=order-mf
 cd ..
 
