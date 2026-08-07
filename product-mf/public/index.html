@@ -1,5 +1,15 @@
 <!DOCTYPE html>
 <html>
-<head><meta charset="UTF-8" /><title>product-mf (standalone)</title></head>
+<head>
+  <meta charset="UTF-8" /><title>product-mf (standalone)</title>
+  <!-- Runtime config — MUST load before the webpack bundle. Sets
+       window.__APP_CONFIG__ (PRODUCT_API_URL), read by
+       src/store/productSlice.js. Swapped per environment at deploy
+       time — see public/config.js and docs/RUNTIME_URL_FIX.md.
+       FIX: absolute URL built from output.publicPath, NOT a relative
+       or root-relative path — see the full explanation in
+       shell-app/public/index.html; same bug, same fix. -->
+  <script src="<%= htmlWebpackPlugin.options.CONFIG_JS_URL %>"></script>
+</head>
 <body><div id="root"></div></body>
 </html>

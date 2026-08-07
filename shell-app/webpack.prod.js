@@ -9,6 +9,12 @@ const path = require("path");
  * or anywhere else just by changing these values — no code changes,
  * no rebuild of application logic, only a different set of URLs baked
  * in at build time.
+ *
+ * NOTE: this only applies to Module Federation remote URLs. KEYCLOAK_URL
+ * / PRODUCT_API_URL / ORDER_API_URL are deliberately NOT build-time here
+ * — see docs/RUNTIME_URL_FIX.md. Those come from public/config.js at
+ * runtime instead, so this exact same build can be promoted from QA to
+ * prod unmodified; only config.js changes at deploy time.
  */
 const SHELL_PUBLIC_URL = process.env.SHELL_PUBLIC_URL || "https://myapp.com/";
 const PRODUCT_MF_URL = process.env.PRODUCT_MF_URL || "https://myapp.com/product-mf/remoteEntry.js";
@@ -49,6 +55,11 @@ module.exports = {
         "react-router-dom": { singleton: true, requiredVersion: "^6.24.0", eager: true },
       },
     }),
-    new HtmlWebpackPlugin({ template: "./public/index.html" }),
+    new HtmlWebpackPlugin({
+      template: "./public/index.html",
+      // See shell-app/webpack.dev.js for the full explanation of why
+      // this must be absolute + derived from publicPath, not relative.
+      CONFIG_JS_URL: `${SHELL_PUBLIC_URL}config.js`,
+    }),
   ],
 };

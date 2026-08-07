@@ -170,6 +170,12 @@ services:
       CDN_SECRET_KEY: minioadmin123
       PUBLIC_CDN_URL: http://localhost:9000/frontend-cdn
       APP_VERSION: local
+      # FIX (see docs/RUNTIME_URL_FIX.md): tells upload-to-cdn.js (run by
+      # this container's `npm run deploy`) which config/config.<APP_ENV>.js
+      # to stamp onto dist/config.js right before upload — this is how
+      # KEYCLOAK_URL gets set here, at upload time, not as a build arg
+      # above (unlike SHELL_PUBLIC_URL etc., which genuinely are build-time).
+      APP_ENV: dev
 
   product-mf-deploy:
     build:
@@ -188,6 +194,9 @@ services:
       CDN_SECRET_KEY: minioadmin123
       PUBLIC_CDN_URL: http://localhost:9000/frontend-cdn
       APP_VERSION: local
+      # FIX (see docs/RUNTIME_URL_FIX.md) — same story as shell-app-deploy's
+      # APP_ENV above, for PRODUCT_API_URL.
+      APP_ENV: dev
 
   order-mf-deploy:
     build:
@@ -206,6 +215,9 @@ services:
       CDN_SECRET_KEY: minioadmin123
       PUBLIC_CDN_URL: http://localhost:9000/frontend-cdn
       APP_VERSION: local
+      # FIX (see docs/RUNTIME_URL_FIX.md) — same story as shell-app-deploy's
+      # APP_ENV above, for ORDER_API_URL.
+      APP_ENV: dev
 
 volumes:
   pg_data:

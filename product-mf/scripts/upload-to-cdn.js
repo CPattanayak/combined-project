@@ -26,6 +26,14 @@ const {
   CDN_REGION = "us-east-1",
   APP_NAME = "product-mf",       // subfolder in the bucket this app's files live under
   APP_VERSION = "latest",         // subfolder for this specific build — enables versioned deploys
+  // FIX (see docs/RUNTIME_URL_FIX.md): which config/config.<APP_ENV>.js
+  // to stamp onto dist/config.js right before upload. This is a RUN-time
+  // env var (set on the Job/container that runs `npm run deploy`, e.g.
+  // k8s/qa/09-frontend-deploy-jobs.yaml), NOT a build-time Docker ARG —
+  // the image itself (built once via Dockerfile.cdn) doesn't know or
+  // care which environment it'll be uploaded for; that's decided here,
+  // at upload time, same as CDN_ENDPOINT/CDN_BUCKET already are.
+  APP_ENV = "dev",
 } = process.env;
 
 if (!CDN_BUCKET || !CDN_ACCESS_KEY || !CDN_SECRET_KEY) {
@@ -69,6 +77,24 @@ async function main() {
     process.exit(1);
   }
 
+  // FIX (see docs/RUNTIME_URL_FIX.md): stamp the right environment's
+  // config.js onto dist/ right before uploading. dist/config.js at this
+  // point is still whatever the build step copied from public/config.js
+  // (the localhost placeholder) — this overwrites it with the real
+  // per-environment values just before they go out to the CDN.
+  const envConfigPath = path.join(__dirname, "..", "config", `config.${APP_ENV}.js`);
+  const distConfigPath = path.join(distDir, "config.js");
+  if (fs.existsSync(envConfigPath)) {
+    fs.copyFileSync(envConfigPath, distConfigPath);
+    console.log(`Stamped config/config.${APP_ENV}.js onto dist/config.js`);
+  } else {
+    console.warn(
+      `No config/config.${APP_ENV}.js found — uploading dist/config.js as-is ` +
+      `(likely still the localhost placeholder from public/config.js). ` +
+      `Set APP_ENV to match one of the files in config/.`
+    );
+  }
+
   const files = walk(distDir);
   console.log(`Uploading ${files.length} files to ${CDN_BUCKET}/${APP_NAME}/${APP_VERSION}/ ...`);
 
@@ -85,9 +111,15 @@ async function main() {
         ContentType: contentType,
         // remoteEntry.js MUST always be fetched fresh (short/no cache) since
         // it's the manifest telling the shell which chunk versions to load.
+        // config.js MUST also always be fetched fresh — it's swapped per
+        // environment right before upload (see APP_ENV above); caching it
+        // risks serving a stale/wrong environment's URLs after a redeploy.
         // Hashed chunk files (e.g. main.abc123.js) are safe to cache forever
         // since their filename changes whenever their content does.
-        CacheControl: relPath === "remoteEntry.js" ? "no-cache" : "public, max-age=31536000, immutable",
+        CacheControl:
+          relPath === "remoteEntry.js" || relPath === "config.js"
+            ? "no-cache"
+            : "public, max-age=31536000, immutable",
       })
     );
     console.log(`  ✓ ${key}`);

@@ -1,7 +1,13 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import axios from "axios";
 
-const API_BASE = "http://localhost:8083/api/orders";
+// FIX: was hardcoded to "http://localhost:8083/api/orders". Now read from
+// window.__APP_CONFIG__ at RUNTIME — see the identical fix + full
+// explanation in product-mf/src/store/productSlice.js and
+// docs/RUNTIME_URL_FIX.md.
+const API_BASE =
+  (typeof window !== "undefined" && window.__APP_CONFIG__?.ORDER_API_URL) ||
+  "http://localhost:8083/api/orders";
 
 function authClient(token) {
   const client = axios.create({

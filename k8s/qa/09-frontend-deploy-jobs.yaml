@@ -3,7 +3,7 @@
 # docker-compose.cdn.yml's shell-app-deploy/product-mf-deploy/
 # order-mf-deploy services (which also build+exit rather than run forever).
 #
-# IMPORTANT — there are TWO separate URLs involved, easy to mix up:
+# IMPORTANT — there are now THREE separate things involved, easy to mix up:
 #
 #   1. PUBLIC_CDN_URL / SHELL_PUBLIC_URL / etc. (build-time, baked into
 #      the image when you build it — see step 1 in docs/K8S_MINIO_CDN.md)
@@ -18,11 +18,18 @@
 #      browsers at all — it's purely how the Job reaches MinIO over the
 #      cluster's internal network to perform the upload.
 #
-# These two URLs being different (public domain vs internal cluster DNS)
-# is normal and expected — same relationship as CDN_ENDPOINT vs
-# PUBLIC_CDN_URL in docker-compose.cdn.yml, just with a real public domain
-# here instead of docker-compose's "they happen to be the same localhost
-# port" convenience.
+#   3. APP_ENV (runtime, set here as an env var on the Job) — tells
+#      upload-to-cdn.js which config/config.<APP_ENV>.js to stamp onto
+#      dist/config.js right before upload. This is how KEYCLOAK_URL /
+#      PRODUCT_API_URL / ORDER_API_URL get set for QA — at UPLOAD time,
+#      not baked into the image at build time. See docs/RUNTIME_URL_FIX.md
+#      for why these specifically are NOT build-time like #1 above.
+#
+# These being different (public domain vs internal cluster DNS vs a
+# runtime config selector) is normal and expected — same relationship as
+# CDN_ENDPOINT vs PUBLIC_CDN_URL in docker-compose.cdn.yml, just with a
+# real public domain here instead of docker-compose's "they happen to be
+# the same localhost port" convenience.
 #
 # Prerequisite: build and push these images FIRST (see
 # docs/K8S_MINIO_CDN.md step 1) — the build step bakes in the PUBLIC
@@ -55,6 +62,14 @@ spec:
                 secretKeyRef: { name: minio-credentials, key: rootPassword }
             - name: APP_VERSION
               value: "v1"
+            # FIX (see docs/RUNTIME_URL_FIX.md): tells upload-to-cdn.js which
+            # config/config.<APP_ENV>.js to stamp onto dist/config.js right
+            # before uploading — this is how KEYCLOAK_URL / PRODUCT_API_URL /
+            # ORDER_API_URL get set for QA, at upload time, NOT baked into
+            # the image at build time (unlike the build-time-only
+            # PUBLIC_CDN_URL/SHELL_PUBLIC_URL-style values above).
+            - name: APP_ENV
+              value: "qa"
   # NOTE: no Service defined for this Job's pod — it uploads and exits,
   # nothing else needs to reach it directly.
 ---
@@ -84,6 +99,14 @@ spec:
                 secretKeyRef: { name: minio-credentials, key: rootPassword }
             - name: APP_VERSION
               value: "v1"
+            # FIX (see docs/RUNTIME_URL_FIX.md): tells upload-to-cdn.js which
+            # config/config.<APP_ENV>.js to stamp onto dist/config.js right
+            # before uploading — this is how KEYCLOAK_URL / PRODUCT_API_URL /
+            # ORDER_API_URL get set for QA, at upload time, NOT baked into
+            # the image at build time (unlike the build-time-only
+            # PUBLIC_CDN_URL/SHELL_PUBLIC_URL-style values above).
+            - name: APP_ENV
+              value: "qa"
 ---
 apiVersion: batch/v1
 kind: Job
@@ -111,3 +134,11 @@ spec:
                 secretKeyRef: { name: minio-credentials, key: rootPassword }
             - name: APP_VERSION
               value: "v1"
+            # FIX (see docs/RUNTIME_URL_FIX.md): tells upload-to-cdn.js which
+            # config/config.<APP_ENV>.js to stamp onto dist/config.js right
+            # before uploading — this is how KEYCLOAK_URL / PRODUCT_API_URL /
+            # ORDER_API_URL get set for QA, at upload time, NOT baked into
+            # the image at build time (unlike the build-time-only
+            # PUBLIC_CDN_URL/SHELL_PUBLIC_URL-style values above).
+            - name: APP_ENV
+              value: "qa"

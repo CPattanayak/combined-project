@@ -39,6 +39,10 @@ module.exports = {
         "react-router-dom": { singleton: true, requiredVersion: "^6.24.0" },
       },
     }),
-    new HtmlWebpackPlugin({ template: "./public/index.html" }),
+    new HtmlWebpackPlugin({
+      template: "./public/index.html",
+      // See shell-app/webpack.dev.js for the full explanation.
+      CONFIG_JS_URL: "http://localhost:3002/config.js",
+    }),
   ],
 };

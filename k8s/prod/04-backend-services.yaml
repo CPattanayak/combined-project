@@ -31,7 +31,7 @@ spec:
             - name: KEYCLOAK_JWK_SET_URI
               value: http://keycloak:8080/realms/microapp/protocol/openid-connect/certs
             - name: CORS_ALLOWED_ORIGINS
-              value: "https://shell-app.pages.dev"  # comma-separated list; update per environment (see k8s/qa/ and k8s/prod/)
+              value: "https://shell-app-kws.pages.dev"  # FIX: was "shell-app.pages.dev" (no "-kws"), which did not match the actual deployed Pages URL in webpack.prod.cf.js -- real prod requests were being CORS-blocked
           ports: [{ containerPort: 8081 }]
           resources:
             requests: { cpu: "200m", memory: "384Mi" }
@@ -76,7 +76,7 @@ spec:
             - name: KEYCLOAK_JWK_SET_URI
               value: http://keycloak:8080/realms/microapp/protocol/openid-connect/certs
             - name: CORS_ALLOWED_ORIGINS
-              value: "https://shell-app.pages.dev"  # comma-separated list; update per environment (see k8s/qa/ and k8s/prod/)
+              value: "https://shell-app-kws.pages.dev"  # FIX: was "shell-app.pages.dev" (no "-kws"), which did not match the actual deployed Pages URL in webpack.prod.cf.js -- real prod requests were being CORS-blocked
           ports: [{ containerPort: 8082 }]
           resources:
             requests: { cpu: "200m", memory: "384Mi" }
@@ -121,7 +121,7 @@ spec:
             - name: KEYCLOAK_JWK_SET_URI
               value: http://keycloak:8080/realms/microapp/protocol/openid-connect/certs
             - name: CORS_ALLOWED_ORIGINS
-              value: "https://shell-app.pages.dev"  # comma-separated list; update per environment (see k8s/qa/ and k8s/prod/)
+              value: "https://shell-app-kws.pages.dev"  # FIX: was "shell-app.pages.dev" (no "-kws"), which did not match the actual deployed Pages URL in webpack.prod.cf.js -- real prod requests were being CORS-blocked
             # Service-to-service call target — Kubernetes DNS name, NOT
             # localhost, since order-service and product-service are
             # separate pods (possibly on separate nodes).

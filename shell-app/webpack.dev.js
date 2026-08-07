@@ -46,6 +46,16 @@ module.exports = {
         "react-router-dom": { singleton: true, requiredVersion: "^6.24.0", eager: true },
       },
     }),
-    new HtmlWebpackPlugin({ template: "./public/index.html" }),
+    new HtmlWebpackPlugin({
+      template: "./public/index.html",
+      // FIX (see docs/RUNTIME_URL_FIX.md): absolute config.js URL, built
+      // from the SAME publicPath as the JS bundle. Templated into
+      // index.html via <%= htmlWebpackPlugin.options.CONFIG_JS_URL %>.
+      // Must be absolute, not relative — this app uses
+      // historyApiFallback for client-side routing, so index.html can
+      // be loaded directly at an arbitrary path like /products, where
+      // a relative or root-relative script src would resolve wrong.
+      CONFIG_JS_URL: "http://localhost:3000/config.js",
+    }),
   ],
 };

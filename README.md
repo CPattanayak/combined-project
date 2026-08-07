@@ -503,3 +503,14 @@ JavaScript bundle at build time — see `shell-app/webpack.prod.js` and
 `shell-app/Dockerfile` for exactly how. This is the one thing that changes
 as you move from "my laptop" to "the real world"; everything else about the
 architecture (Redux injection, JWT flow, CRUD pages) stays identical.
+
+`KEYCLOAK_URL`, `PRODUCT_API_URL`, and `ORDER_API_URL` are handled
+differently — deliberately NOT build-time env vars like the ones above.
+These are read at **runtime** from `window.__APP_CONFIG__`, set by a
+small `config.js` file loaded before the app bundle and swapped per
+environment right before deploy (not baked into the JS at build time).
+Neither Cloudflare Tunnel nor the Kubernetes Ingress solve this on their
+own — those only make the backend *reachable*; something still has to
+tell the *frontend bundle* to look there instead of `localhost`. See
+`docs/RUNTIME_URL_FIX.md` if you're wiring up a new environment and auth
+or API calls seem to silently target `localhost` in a deployed build.

@@ -9,6 +9,10 @@ const path = require("path");
  * or anywhere else just by changing these values — no code changes,
  * no rebuild of application logic, only a different set of URLs baked
  * in at build time.
+ *
+ * NOTE: KEYCLOAK_URL / PRODUCT_API_URL / ORDER_API_URL are NOT here —
+ * see docs/RUNTIME_URL_FIX.md. Those come from public/config.js at
+ * runtime, swapped at deploy time, not baked into this bundle.
  */
 const SHELL_PUBLIC_URL = "https://shell-app-kws.pages.dev/";
 const PRODUCT_MF_URL = "https://product-mf-1ly.pages.dev/remoteEntry.js";
@@ -49,6 +53,11 @@ module.exports = {
         "react-router-dom": { singleton: true, requiredVersion: "^6.24.0", eager: true },
       },
     }),
-    new HtmlWebpackPlugin({ template: "./public/index.html" }),
+    new HtmlWebpackPlugin({
+      template: "./public/index.html",
+      // See shell-app/webpack.dev.js for the full explanation of why
+      // this must be absolute + derived from publicPath, not relative.
+      CONFIG_JS_URL: `${SHELL_PUBLIC_URL}config.js`,
+    }),
   ],
 };

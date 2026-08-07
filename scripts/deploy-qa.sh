@@ -18,6 +18,14 @@ set -e
 CDN_QA_URL="${CDN_QA_URL:-https://cdn-qa.myapp.com}"
 APP_VERSION="${APP_VERSION:-v1}"
 
+# NOTE: KEYCLOAK_URL / PRODUCT_API_URL / ORDER_API_URL are NOT build args
+# here — see docs/RUNTIME_URL_FIX.md. They're runtime values read from
+# window.__APP_CONFIG__, stamped onto dist/config.js by
+# scripts/upload-to-cdn.js (via the APP_ENV env var) right before upload
+# to MinIO — see k8s/qa/09-frontend-deploy-jobs.yaml, which sets
+# APP_ENV: qa on each Job. This script only builds the images; it doesn't
+# run them, so it has nothing to do with that env var directly.
+
 echo "=== 1. Building and pushing backend images (tag: qa) ==="
 docker build -t "${REGISTRY}/user-service:qa" -f user-service/Dockerfile .
 docker build -t "${REGISTRY}/product-service:qa" -f product-service/Dockerfile .

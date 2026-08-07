@@ -16,6 +16,30 @@
     h2 { margin-top: 0; }
     table { background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
   </style>
+  <!-- Runtime config — MUST load before the webpack bundle. Sets
+       window.__APP_CONFIG__ (KEYCLOAK_URL etc.), read by
+       src/auth/keycloak.js. Swapped per environment at deploy time —
+       see public/config.js and docs/RUNTIME_URL_FIX.md.
+
+       FIX: this used to be a plain "/config.js" (root-relative), which
+       broke under MinIO/S3 (served from a SUBPATH, e.g.
+       http://localhost:9000/frontend-cdn/shell-app/local/) — the
+       browser requested http://localhost:9000/config.js instead, 403
+       from MinIO since nothing exists at bucket root.
+
+       A plain relative "config.js" (no leading slash) is ALSO not safe
+       here: this app uses historyApiFallback (see webpack.dev.js) for
+       client-side routing with pretty URLs like /products. If the page
+       is loaded/refreshed directly at that URL, a relative path
+       resolves against /products, NOT the real deploy subpath — same
+       failure, different mechanism.
+
+       The correct fix is an ABSOLUTE URL built from the SAME publicPath
+       already used for the JS bundle (output.publicPath in each
+       webpack.*.js) — html-webpack-plugin injects it here via EJS
+       templating, so it's always correct: subpath under MinIO, root on
+       Cloudflare Pages, localhost:3000 in dev. -->
+  <script src="<%= htmlWebpackPlugin.options.CONFIG_JS_URL %>"></script>
 </head>
 <body>
   <div id="root"></div>

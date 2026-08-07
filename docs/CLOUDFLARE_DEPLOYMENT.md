@@ -44,11 +44,21 @@ to your actual shell URL instead of allowing any origin.
 ## 3. Deploy all three apps
 
 ```bash
-SHELL_PAGES_URL=https://shell-app.pages.dev \
-PRODUCT_MF_PAGES_URL=https://product-mf.pages.dev \
-ORDER_MF_PAGES_URL=https://order-mf.pages.dev \
 bash scripts/deploy-cloudflare.sh
 ```
+
+This script no longer takes URL arguments. Module Federation remote URLs
+(`shell-app-kws.pages.dev` etc.) live in each app's `webpack.prod.cf.js`,
+built via `npm run cfbuild`. `KEYCLOAK_URL` / `PRODUCT_API_URL` /
+`ORDER_API_URL` live in each app's `config/config.prod.js`, stamped onto
+`dist/config.js` right before `wrangler pages deploy` runs — this is a
+runtime value, not baked into the bundle, so double check those files
+have the right domains for your setup before running this.
+
+> ⚠️ If login or API calls hit `http://localhost:...` in a deployed
+> build, check `config/config.prod.js` in the relevant app, not this
+> script or its env vars. See `docs/RUNTIME_URL_FIX.md` for the full
+> story and why Cloudflare Tunnel alone doesn't handle this.
 
 First run creates 3 Cloudflare Pages projects (`shell-app`, `product-mf`,
 `order-mf`) and deploys each. Subsequent runs redeploy the same projects —
@@ -57,8 +67,8 @@ deploy is independently rollback-able from the Cloudflare dashboard.
 
 If you'd rather use your own domain names instead of `*.pages.dev`, add a
 Custom Domain to each Pages project in the Cloudflare dashboard (Pages →
-your project → Custom domains), then re-run the deploy command with those
-domains as the `*_PAGES_URL` values instead.
+your project → Custom domains), then update the hardcoded URLs in each
+app's `webpack.prod.cf.js` to match.
 
 ## 4. Update Keycloak's allowed origins
 

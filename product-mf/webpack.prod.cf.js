@@ -3,6 +3,8 @@ const { ModuleFederationPlugin } = require("webpack").container;
 const path = require("path");
 
 // Injected at Docker build time — see product-mf/Dockerfile ARG/ENV lines.
+// NOTE: PRODUCT_API_URL is NOT here — see docs/RUNTIME_URL_FIX.md. It
+// comes from public/config.js at runtime, swapped at deploy time.
 const PRODUCT_MF_PUBLIC_URL =  "https://product-mf-1ly.pages.dev/";
 const SHELL_URL = "https://shell-app-kws.pages.dev/remoteEntry.js";
 
@@ -40,6 +42,10 @@ module.exports = {
         "react-router-dom": { singleton: true, requiredVersion: "^6.24.0" },
       },
     }),
-    new HtmlWebpackPlugin({ template: "./public/index.html" }),
+    new HtmlWebpackPlugin({
+      template: "./public/index.html",
+      // See shell-app/webpack.dev.js for the full explanation.
+      CONFIG_JS_URL: `${PRODUCT_MF_PUBLIC_URL}config.js`,
+    }),
   ],
 };

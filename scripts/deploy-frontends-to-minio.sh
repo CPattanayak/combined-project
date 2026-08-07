@@ -25,6 +25,14 @@ export PRODUCT_MF_PUBLIC_URL="${PUBLIC_CDN_URL}/product-mf/${APP_VERSION}/"
 export ORDER_MF_PUBLIC_URL="${PUBLIC_CDN_URL}/order-mf/${APP_VERSION}/"
 export SHELL_URL="${PUBLIC_CDN_URL}/shell-app/${APP_VERSION}/remoteEntry.js"
 
+# FIX (see docs/RUNTIME_URL_FIX.md): APP_ENV tells upload-to-cdn.js
+# (run via `npm run deploy` below) which config/config.<APP_ENV>.js to
+# stamp onto dist/config.js right before uploading — this is how
+# KEYCLOAK_URL / PRODUCT_API_URL / ORDER_API_URL get set, at UPLOAD time,
+# not as build-time env vars (unlike SHELL_PUBLIC_URL etc. above, which
+# genuinely are build-time since they affect Module Federation wiring).
+export APP_ENV="${APP_ENV:-dev}"
+
 for app in shell-app product-mf order-mf; do
   echo "=== Building and deploying $app ==="
   cd "$app"

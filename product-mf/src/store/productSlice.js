@@ -1,7 +1,16 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import axios from "axios";
 
-const API_BASE = "http://localhost:8082/api/products";
+// FIX: was hardcoded to "http://localhost:8082/api/products", which only
+// ever worked when the browser and product-service were both on the same
+// machine. Now read from window.__APP_CONFIG__ at RUNTIME (set by
+// public/config.js, loaded before this bundle — see index.html), not
+// process.env at build time. This means the SAME built bundle works
+// across QA/prod; only config.js is swapped at deploy time. See
+// docs/RUNTIME_URL_FIX.md and product-mf/public/config.js.
+const API_BASE =
+  (typeof window !== "undefined" && window.__APP_CONFIG__?.PRODUCT_API_URL) ||
+  "http://localhost:8082/api/products";
 
 /**
  * Builds an axios client that:

@@ -2,6 +2,8 @@ const HtmlWebpackPlugin = require("html-webpack-plugin");
 const { ModuleFederationPlugin } = require("webpack").container;
 const path = require("path");
 
+// NOTE: ORDER_API_URL is intentionally NOT here — see docs/RUNTIME_URL_FIX.md.
+// It comes from public/config.js at runtime, swapped at deploy time.
 const ORDER_MF_PUBLIC_URL = process.env.ORDER_MF_PUBLIC_URL || "https://myapp.com/order-mf/";
 const SHELL_URL = process.env.SHELL_URL || "https://myapp.com/remoteEntry.js";
 
@@ -39,6 +41,10 @@ module.exports = {
         "react-router-dom": { singleton: true, requiredVersion: "^6.24.0" },
       },
     }),
-    new HtmlWebpackPlugin({ template: "./public/index.html" }),
+    new HtmlWebpackPlugin({
+      template: "./public/index.html",
+      // See shell-app/webpack.dev.js for the full explanation.
+      CONFIG_JS_URL: `${ORDER_MF_PUBLIC_URL}config.js`,
+    }),
   ],
 };

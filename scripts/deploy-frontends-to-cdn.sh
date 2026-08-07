@@ -16,8 +16,8 @@ set -e
 #   CDN_ACCESS_KEY=AKIA... \
 #   CDN_SECRET_KEY=... \
 #   CLOUDFRONT_URL=https://cdn.myapp.com \
-#   API_DOMAIN=https://api.myapp.com \
 #   APP_VERSION=v1.0.0 \
+#   APP_ENV=prod \
 #   bash scripts/deploy-frontends-to-cdn.sh
 
 : "${CDN_BUCKET:?Set CDN_BUCKET to your real S3 bucket name}"
@@ -40,6 +40,16 @@ export ORDER_MF_URL="${CLOUDFRONT_URL}/order-mf/${APP_VERSION}/remoteEntry.js"
 export PRODUCT_MF_PUBLIC_URL="${CLOUDFRONT_URL}/product-mf/${APP_VERSION}/"
 export ORDER_MF_PUBLIC_URL="${CLOUDFRONT_URL}/order-mf/${APP_VERSION}/"
 export SHELL_URL="${CLOUDFRONT_URL}/shell-app/${APP_VERSION}/remoteEntry.js"
+
+# FIX (see docs/RUNTIME_URL_FIX.md): APP_ENV tells each app's
+# `npm run deploy` (upload-to-cdn.js) which config/config.<APP_ENV>.js to
+# stamp onto dist/config.js right before uploading — this is how
+# KEYCLOAK_URL / PRODUCT_API_URL / ORDER_API_URL get set here, at UPLOAD
+# time, not as build-time env vars like the MF URLs above. Defaults to
+# "prod" since this script's whole purpose is real S3+CloudFront, which
+# in this project's environment naming is the prod tier; override if
+# you're using this script for a different named environment.
+export APP_ENV="${APP_ENV:-prod}"
 
 for app in shell-app product-mf order-mf; do
   echo "=== Building and deploying $app (version: $APP_VERSION) ==="

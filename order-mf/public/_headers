@@ -1,3 +1,10 @@
 /*
   Access-Control-Allow-Origin: *
   Access-Control-Allow-Methods: GET, HEAD, OPTIONS
+
+# FIX (see docs/RUNTIME_URL_FIX.md): config.js is swapped per-environment
+# at deploy time — it must NEVER be cached, or a redeploy can serve a
+# stale/wrong environment's URLs (e.g. QA's config.js cached and served
+# to prod visitors) until the cache expires.
+/config.js
+  Cache-Control: no-store
